@@ -1,0 +1,83 @@
+-- «ЗИС-5» — отдельный мод для Osta: шесть модификаций ЗИС-5 (машина игрока), остовы на картах с запчастями
+-- (кузов и двигатель по деталям), держатель лопаты. Ассеты — pak LogicMods/ZIS5Assets.
+-- Работает сам по себе. С модом «LARP-Together» (кооператив) совместим: у каждого мода UE4SS своё Lua-состояние,
+-- поэтому сеть идёт через его мост на общих переменных (zis5_net.lua). Мод нужен у всех игроков сессии.
+local MODDIR = debug.getinfo(1, "S").source:match("^@(.*)Scripts") or ""
+local DEV = os.getenv("COOP_TAG")          -- тестовые запуски (session.sh / launch.sh); у игроков nil
+local logFile
+local function log(msg)
+  local line = os.date("%H:%M:%S ") .. msg
+  print("[ZIS5] " .. line .. "\n")
+  if DEV then
+    if not logFile then logFile = io.open(MODDIR .. "zis5_" .. DEV .. "_" .. os.date("%H%M%S") .. ".log", "a") end
+    if logFile then logFile:write(line .. "\n"); logFile:flush() end
+  end
+end
+local function KSL() return StaticFindObject("/Script/Engine.Default__KismetSystemLibrary") end
+local function GS() return StaticFindObject("/Script/Engine.Default__GameplayStatics") end
+-- локальный контроллер с пешкой (после смены карты в памяти остаются старые)
+local function pc()
+  local best
+  for _, p in ipairs(FindAllOf("PlayerController") or {}) do
+    if p:IsValid() and p:IsLocalController() then
+      local pawn = p.Pawn
+      if pawn and pawn:IsValid() then return p end
+      best = best or p
+    end
+  end
+  return best
+end
+-- живой актёр: валиден, не уничтожается и не «припаркован» игрой в (0,0,0)
+local function alive(a)
+  if not (a and a:IsValid()) then return false end
+  local ok, dying = pcall(function() return a:IsActorBeingDestroyed() end)
+  return not (ok and dying)
+end
+local function worldKey(w)
+  if not (w and w:IsValid()) then return "none" end
+  local ok, addr = pcall(function() return w:GetAddress() end)
+  return w:GetFullName() .. "@" .. tostring(ok and addr or "?")
+end
+_G.log, _G.pc, _G.GS, _G.KSL, _G.MODDIR, _G.alive, _G.worldKey = log, pc, GS, KSL, MODDIR, alive, worldKey
+
+for _, f in ipairs({"zis5_net.lua", "zis5_assets.lua", "zis5_wrecks.lua", "zis5_rack.lua", "zis5_fit.lua", "zis5_book.lua"}) do
+  local ok, err = xpcall(function() dofile(MODDIR .. f) end, debug.traceback)
+  if not ok then log("load " .. f .. " failed: " .. tostring(err)) end
+end
+
+-- тестовый канал команд (только при COOP_TAG): ZIS5/cmd.txt, строки "<TAG>:lua <код>", "<TAG>:luafile <файл>",
+-- "<TAG>:exec <консольная команда>"; без тега — для всех копий
+if DEV then
+  local seen = 0
+  local function handle(cmd)
+    if cmd:sub(1, 4) == "lua " then
+      local f, e = load(cmd:sub(5), "cmd", "t", _ENV)
+      if not f then log("lua compile: " .. e) else local r = f(); if r ~= nil then log("lua -> " .. tostring(r)) end end
+    elseif cmd:sub(1, 8) == "luafile " then
+      local f, e = loadfile(MODDIR .. cmd:sub(9), "t", _ENV)
+      if not f then log("luafile compile: " .. tostring(e)) else local r = f(); if r ~= nil then log("luafile -> " .. tostring(r)) end end
+    elseif cmd:sub(1, 5) == "exec " then
+      local p = pc(); if p then KSL():ExecuteConsoleCommand(p, cmd:sub(6), p) end
+    else log("unknown cmd: " .. cmd) end
+  end
+  LoopInGameThreadWithDelay(500, function()
+    local ok, err = xpcall(function()
+      local f = io.open(MODDIR .. "cmd.txt", "r"); if not f then return end
+      local lines = {}
+      for l in f:lines() do lines[#lines + 1] = l end
+      f:close()
+      if #lines < seen then seen = 0 end
+      for i = seen + 1, #lines do
+        local tag, rest = lines[i]:match("^(%w+):(.*)$")
+        if not tag then rest = lines[i] end
+        if (not tag or tag == DEV) and rest ~= "" then
+          local ok2, err2 = xpcall(handle, debug.traceback, rest)
+          if not ok2 then log("cmd failed: " .. tostring(err2)) end
+        end
+      end
+      seen = #lines
+    end, debug.traceback)
+    if not ok then log("cmd poll failed: " .. tostring(err)) end
+  end)
+end
+log("ZIS5 mod loaded" .. (DEV and (" tag=" .. DEV) or ""))
