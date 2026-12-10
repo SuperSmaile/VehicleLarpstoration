@@ -54,3 +54,15 @@
 ## Удаление
 Удали папку `Osta\Binaries\Win64\ue4ss\Mods\ZIS5` и файлы `Osta\Content\Paks\LogicMods\ZIS5Assets.*`.
 Детали ЗИС-5 в мире исчезнут. Если твоя машина — ЗИС-5, перед удалением купи или выбери другую машину.
+
+## Для мододелов: ассеты
+Всё, что лежит в `ZIS5Assets.pak`, описано в `ue/manifest.json`, меши лежат в `ue/source/meshes` (`.glb`).
+Пак собирается через [Osta Mod Kit](https://github.com/SuperSmaile/OstaModKit):
+
+```powershell
+..\OstaModKit\sdk.ps1 build .
+..\OstaModKit\sdk.ps1 install .
+```
+
+Новая машина: меши и блюпринт с родителем `PlayerCarParent` в манифест, номер для сейва в
+`mod/ZIS5/zis5_assets.lua` (`A.vehicles`). Старые номера не менять никогда.

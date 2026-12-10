@@ -54,3 +54,16 @@ Larpstoration.** Install order does not matter: this archive does not touch the 
 ## Uninstall
 Delete `Osta\Binaries\Win64\ue4ss\Mods\ZIS5` and `Osta\Content\Paks\LogicMods\ZIS5Assets.*`.
 ZIS-5 parts in the world will disappear. If your car is the ZIS-5, buy or pick another car before uninstalling.
+
+## For modders: editing the assets
+The Unreal side of the mod lives in `ue/`: `manifest.json` describes every mesh and blueprint in
+`ZIS5Assets.pak`, and `ue/source/meshes` holds the meshes as `.glb`. Build it with
+[Osta Mod Kit](https://github.com/SuperSmaile/OstaModKit):
+
+```powershell
+..\OstaModKit\sdk.ps1 build .
+..\OstaModKit\sdk.ps1 install .
+```
+
+To add a vehicle, add its meshes and a blueprint with parent `PlayerCarParent` to the manifest,
+then register its save id in `mod/ZIS5/zis5_assets.lua` (`A.vehicles`). Never renumber existing ids.
