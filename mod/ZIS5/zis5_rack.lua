@@ -1,13 +1,13 @@
--- Держатель лопаты на ЗИС-5 (все модификации и остов): брошенную рядом настоящую лопату игры (ShovelParent_C)
--- мод кладёт в зажимы на левом борту и крепит к машине. Снять — обычным E (игра сама снимает с машины).
--- Вешает только хост (в кооперативе он владелец предметов), гостю положение приходит синхронизацией предметов
--- кооп-мода. Лопату в руках не трогаем: у своего игрока — pawn.ItemInHand, у гостя кооп-мод держит её на хосте
--- с выключенной физикой (брошенная/лежащая лопата физику симулирует).
+-- Shovel rack on the ZIS-5 (every variant and the wreck): a real game shovel (ShovelParent_C) dropped nearby
+-- gets clipped onto the left side and attached to the car. Take it off with a normal E (the game detaches it itself).
+-- Only the host hangs it (in co-op the host owns the items), guests get the position from the co-op mod's item
+-- sync. A shovel in someone's hands is left alone: for your own player that's pawn.ItemInHand, for a guest the co-op mod
+-- holds it on the host with physics off (a dropped or lying shovel simulates physics).
 local R = _G.ZIS5Rack or {}
 _G.ZIS5Rack = R
-R.socket = {x = -62.0, y = -114.5, z = 132.0}   -- assets/zis5/sockets.json (см от начала машины, оси UE)
-R.radius = 70                                  -- см: лопата ближе — вешаем
-R.period = 0.25                                -- с между проверками
+R.socket = {x = -62.0, y = -114.5, z = 132.0}   -- assets/zis5/sockets.json (cm from the car origin, UE axes)
+R.radius = 70                                  -- cm: shovel closer than this gets racked
+R.period = 0.25                                -- seconds between checks
 
 local function valid(o) return o ~= nil and o:IsValid() end
 local function live(a)
@@ -15,12 +15,12 @@ local function live(a)
   local ok, dying = pcall(function() return a:IsActorBeingDestroyed() end)
   if ok and dying then return false end
   local l = a:K2_GetActorLocation()
-  return math.abs(l.X) + math.abs(l.Y) > 1      -- удалённые игрой актёры до сборки мусора стоят в (0,0,0)
+  return math.abs(l.X) + math.abs(l.Y) > 1      -- actors the game deleted sit at (0,0,0) until garbage collection
 end
 local function isHost() return ZNet.isHost() end
 local function KML() return StaticFindObject("/Script/Engine.Default__KismetMathLibrary") end
 
--- машины с держателем
+-- cars with a rack
 function R.cars()
   local out = {}
   for _, cls in ipairs({"PlayerCarParent_C", "ZIS5Wreck_C"}) do
@@ -43,7 +43,7 @@ local function neg(v) return {X = -v.X, Y = -v.Y, Z = -v.Z} end
 local function cross(a, b) return {X = a.Y * b.Z - a.Z * b.Y, Y = a.Z * b.X - a.X * b.Z, Z = a.X * b.Y - a.Y * b.X} end
 local function dot(a, b) return a.X * b.X + a.Y * b.Y + a.Z * b.Z end
 
--- положить лопату в зажимы: длинная ось — вдоль машины, ширина полотна — вертикально, плоской стороной к борту
+-- put the shovel in the clips: long axis along the car, blade width vertical, flat side against the body
 function R.hang(shovel, car)
   local mesh = shovel.RootMesh
   local b = mesh.StaticMesh:GetBounds()
@@ -55,7 +55,7 @@ function R.hang(shovel, car)
   local sw, f, r, u = socketWorld(car)
   local dir = {}
   dir[idx[1]] = f; dir[idx[2]] = u; dir[idx[3]] = r
-  if dot(cross(dir[1], dir[2]), dir[3]) < 0 then dir[idx[3]] = neg(r) end   -- без зеркала
+  if dot(cross(dir[1], dir[2]), dir[3]) < 0 then dir[idx[3]] = neg(r) end   -- no mirroring
   local rot = KML():MakeRotationFromAxes(dir[1], dir[2], dir[3])
   local off = {X = 0, Y = 0, Z = 0}
   for i = 1, 3 do off.X = off.X + dir[i].X * org[i]; off.Y = off.Y + dir[i].Y * org[i]; off.Z = off.Z + dir[i].Z * org[i] end
@@ -65,7 +65,7 @@ function R.hang(shovel, car)
   log(string.format("rack: %s hung on %s", shovel:GetClass():GetFName():ToString(), car:GetClass():GetFName():ToString()))
 end
 
--- предметы в руках: у игры — pawn.ItemInHand (на хосте видно у всех пешек)
+-- items in hands: the game uses pawn.ItemInHand (on the host it's visible for every pawn)
 local function heldSet()
   local held = {}
   for _, pawn in ipairs(FindAllOf("OstaPlayerCharacter_C") or {}) do
@@ -96,8 +96,8 @@ function R.step()
     end
     if not taken then
       for _, sh in ipairs(shovels) do
-        -- на поясе лопата прикреплена к игроку, в руках — на физической ручке (ItemInHand)
-        local phys = false   -- IsSimulatingPhysics требует имя кости; запасной путь — флаг тела
+        -- on the belt the shovel is attached to the player, in hands it's on a physics handle (ItemInHand)
+        local phys = false   -- IsSimulatingPhysics wants a bone name; the fallback is the body flag
         if not pcall(function() phys = sh.RootMesh:IsSimulatingPhysics(FName("None")) end) then
           pcall(function() phys = sh.RootMesh.BodyInstance.bSimulatePhysics end)
         end

@@ -1,22 +1,22 @@
--- Работа руками с остовом ЗИС-5 (этап 3).
---   Деталь в руках (E) и взгляд на остов: на месте крепления — зелёный призрак детали, подсказка внизу экрана;
---   R — поставить (игра бросает деталь из рук, хост ставит её как Install — одинаково у хоста и гостя).
---   Пустые руки и взгляд на установленную деталь: удерживать R — снять (хост, V.act "remove"): деталь падает рядом
---   со своим состоянием (ржавая/чистая). Снять нельзя, пока на ней что-то держится (свечи — на головке и т.п.).
--- R игрой и кооп-модом не занята (Default__InputSettings: E/Q/F/C/B/1/2/Tab/LAlt/LCtrl/LShift/Space).
+-- Hands-on work with a ZIS-5 wreck (stage 3).
+--   Part in hand (E) and looking at a wreck: a green ghost of the part sits on its mount point, with a hint at the bottom;
+--   R installs it (the game drops the part from your hands, the host installs it like Install, same for host and guest).
+--   Empty hands and looking at an installed part: hold R to take it off (host, V.act "remove"); it drops nearby
+--   keeping its condition (rusty or clean). No removing while something still hangs on it (plugs sit on the head, etc).
+-- R is free in both the game and the co-op mod (Default__InputSettings: E/Q/F/C/B/1/2/Tab/LAlt/LCtrl/LShift/Space).
 local V = _G.ZWrecks
 local F = _G.ZFit or {}
 _G.ZFit = F
 F.key, F.reach, F.holdTime, F.cone = "R", 320, 1.0, 0.86
 
-local function valid(o) return o ~= nil and o ~= false and o:IsValid() end   -- false приходит из цепочек «a and b»
+local function valid(o) return o ~= nil and o ~= false and o:IsValid() end   -- false sneaks in from "a and b" chains
 local COMP, CLS = {}, {}
 for k, info in pairs(V.PARTS) do
   for i, c in ipairs(info.comps) do COMP[c] = {k = k, i = i} end
   CLS[info.cls:match("([^%.]+)$")] = k
 end
 
--- ===== призрак: зелёный материал на скрытом компоненте места крепления =====
+-- ===== ghost: green material on the hidden mount point component =====
 local function ghostMat(world)
   if valid(F.mat) then return F.mat end
   local P = "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"
@@ -47,7 +47,7 @@ local function showGhost(id, comp, world)
   F.ghost = {id = id, comp = comp}
 end
 
--- ===== подсказка внизу экрана =====
+-- ===== hint at the bottom of the screen =====
 local function ucls(n) return StaticFindObject("/Script/UMG." .. n) end
 local function buildHint(p)
   local WBL = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
@@ -80,9 +80,9 @@ local function hint(p, s)
   end)
 end
 
--- ===== что под взглядом =====
+-- ===== what we're looking at =====
 local KS = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
--- центр детали по габаритам (у меша детали начало координат может быть не в середине)
+-- part center by its bounds (a part mesh origin isn't always in the middle)
 local function compCenter(comp)
   local o, ex = {}, {}
   pcall(function() KS:GetComponentBounds(comp, o, ex, {}) end)
@@ -90,7 +90,7 @@ local function compCenter(comp)
   return comp:K2_GetComponentLocation()
 end
 F.compCenter = compCenter
--- деталь в руках: место крепления следующего экземпляра на ближайшем остове, куда смотрим
+-- part in hand: mount point of the next copy on the nearest wreck we're looking at
 local function fitTarget(k, cl, fw)
   local best, bs
   for id, a in pairs(V.actors) do
@@ -108,8 +108,8 @@ local function fitTarget(k, cl, fw)
   end
   return best
 end
--- пустые руки: установленная деталь, на которую смотрим. У компонентов Part_* коллизии нет (луч попадает в корпус
--- остова), поэтому выбираем по геометрии: центр детали ближе всего к линии взгляда, в пределах её габаритов
+-- empty hands: the installed part we're looking at. Part_* components have no collision (the ray hits the wreck
+-- body), so we pick by geometry: the part center closest to the line of sight, within its bounds
 local function lookPart(p, pawn, cl, fw)
   local best, bs
   for id, a in pairs(V.actors) do
@@ -130,7 +130,7 @@ local function lookPart(p, pawn, cl, fw)
                   local px, py, pz = dx - fw.X * t, dy - fw.Y * t, dz - fw.Z * t
                   local r = math.max(12, math.min(ex.X, ex.Y, ex.Z) * 0.5 + math.max(ex.X, ex.Y, ex.Z) * 0.5)
                   local score = math.sqrt(px * px + py * py + pz * pz) / r
-                  -- самая «последняя» деталь вида снимается первой: целимся в экземпляр i, снимаем верхний
+                  -- the "last" part of a type comes off first: we aim at copy i and remove the top one
                   if score < 1 and (not bs or score < bs) then best, bs = {id = id, e = e, k = k}, score end
                 end
               end
@@ -143,13 +143,13 @@ local function lookPart(p, pawn, cl, fw)
   return best
 end
 
--- ===== двери и брезент БТР-152 (компоненты RearDoor, CabDoorL/R, Tarp, TarpRolled) =====
--- Машину не опрашиваем (см. выше про пересоздание машин): только луч взгляда раз в 200 мс; у попавшего компонента
--- читаем имя и свойство RelativeRotation (чтение памяти). Луч попадает только в то, у чего есть коллизия: Tarp —
--- брезент натянут, TarpRolled — скатан (у скрытого коллизия выключена). Состояние не сохраняется: после смены
--- карты двери закрыты, брезент натянут. Кооп: vdoor|класс|x|y|1/0|дверь и vtarp|класс|x|y|1/0 — хост применяет и
--- рассылает, машину ищем по классу и месту. Двери кабины висят на шарнирах CabDoorLHinge/RHinge (ось петель наклонена
--- по борту), крутится Yaw самой створки; угол открытия — из assets/btr152/cab_doors.json (генератор make_btr152.py).
+-- ===== BTR-152 doors and tarp (components RearDoor, CabDoorL/R, Tarp, TarpRolled) =====
+-- We don't poll the car (see above about cars being respawned): just a view ray every 200 ms; on the hit component
+-- we read the name and RelativeRotation (a memory read). The ray only hits things with collision: Tarp is
+-- the stretched tarp, TarpRolled the rolled one (the hidden one has collision off). State isn't saved: after a map
+-- change doors are shut and the tarp is up. Co-op: vdoor|class|x|y|1/0|door and vtarp|class|x|y|1/0, the host applies and
+-- broadcasts, the car is found by class and position. Cab doors hang on CabDoorLHinge/RHinge (the hinge axis leans
+-- with the side), the leaf itself turns on Yaw; the open angle comes from assets/btr152/cab_doors.json (make_btr152.py).
 F.doorReach = 260
 F.DOORS = {RearDoor = {yaw = -100, txt = "the rear door"}, RearDoorL = {yaw = 100, txt = "the rear door"}, CabDoorL = {yaw = -75, txt = "the door"},
            CabDoorR = {yaw = 75, txt = "the door"}}
@@ -171,7 +171,7 @@ local function setTarp(car, on)
     local c = car[name]
     if valid(c) then
       pcall(function() c:SetVisibility(show, false) end)
-      -- ткань: держит вещи и луч взгляда, но не персонажа (выпуклая коллизия брезента — сплошной блок над отделением)
+      -- fabric: holds items and the view ray but not the player (the tarp's convex collision is a solid block over the compartment)
       pcall(function() c:SetCollisionProfileName(FName(show and "IgnoreOnlyPawn" or "NoCollision"), true) end)
     end
   end
@@ -188,7 +188,7 @@ local function carByPlace(cls, x, y)
 end
 ZNet.on("vdoor", function(m)
   local car = carByPlace(m[4], tonumber(m[5]) or 0, tonumber(m[6]) or 0)
-  local dn = F.DOORS[m[8] or ""] and m[8] or "RearDoor"      -- без имени (старая версия) — задняя
+  local dn = F.DOORS[m[8] or ""] and m[8] or "RearDoor"      -- no name (older version) means the rear one
   local comp = car and car[dn]
   if valid(comp) and doorOpen(comp) ~= (m[7] == "1") then swingDoor(comp, dn, m[7] == "1") end
   if ZNet.isHost() then ZNet.broadcast(table.concat({"vdoor", m[4], m[5], m[6], m[7], dn}, "|")) end
@@ -203,7 +203,7 @@ local function lookComp(p, pawn, cl, fw)
   local e = {X = cl.X + fw.X * F.doorReach, Y = cl.Y + fw.Y * F.doorReach, Z = cl.Z + fw.Z * F.doorReach}
   pcall(function() KS:LineTraceSingle(p:GetWorld(), cl, e, 0, true, {pawn}, 0, hit, true, clear, clear, 0) end)
   local comp, name
-  if hit.bBlockingHit ~= true then return nil end        -- промах: пустой слабый указатель компонента не трогаем
+  if hit.bBlockingHit ~= true then return nil end        -- a miss: leave the empty weak component pointer alone
   pcall(function()
     local c = hit.Component; if c and c.Get then c = c:Get() end
     if valid(c) then local n = c:GetFName():ToString(); if LOOK[n] then comp, name = c, n end end
@@ -226,7 +226,7 @@ function F.doorStep(p, pawn, cl, fw, pressed)
       local l = car:K2_GetActorLocation()
       local head = {car:GetClass():GetFName():ToString(), math.floor(l.X), math.floor(l.Y)}
       if door then
-        swingDoor(comp, name, not open)             -- у себя сразу; хост применит (уже открыта — ничего) и разошлёт
+        swingDoor(comp, name, not open)             -- ours right away; the host applies it (already open means nothing to do) and broadcasts
         ZNet.send(table.concat({"vdoor", head[1], head[2], head[3], open and "0" or "1", name}, "|"))
       else
         local on = name == "TarpRolled"
@@ -238,7 +238,7 @@ function F.doorStep(p, pawn, cl, fw, pressed)
   return true
 end
 
--- ===== цикл =====
+-- ===== loop =====
 function F.step()
   local p = pc(); local pawn = p and p.Pawn
   if not (valid(pawn) and alive(pawn)) then return end
@@ -247,10 +247,10 @@ function F.step()
   if V.open then clearGhost(); hint(p, nil); return end
   local down = false; pcall(function() down = p:IsInputKeyDown({KeyName = FName(F.key)}) end)
   local pressed = down and not F.wasDown; F.wasDown = down
-  -- ответ хоста на последнее действие — пару секунд
+  -- the host's answer to the last action, for a couple of seconds
   if F.waitResult and V.lastResult and V.lastResult ~= F.waitResult.before then F.msg, F.msgAt, F.waitResult = V.lastResult, os.clock(), nil end
   local cam = pawn.FirstPersonCamera
-  if not valid(cam) then return end   -- в главном меню пешка — не персонаж игры
+  if not valid(cam) then return end   -- in the main menu the pawn isn't a game character
   local cl, fw = cam:K2_GetComponentLocation(), cam:GetForwardVector()
   local held = pawn.ItemInHand
   local k = valid(held) and alive(held) and CLS[held:GetClass():GetFName():ToString()]
@@ -276,10 +276,10 @@ function F.step()
   end
   clearGhost()
   local t = (not valid(held)) and lookPart(p, pawn, cl, fw)
-  -- своя машина ЗИС-5 дома -> на стапель. Сами машины не трогаем (игра и кооп-мод пересоздают их на стоянке —
-  -- вызов метода у удаляемой машины вешал игру): какой ЗИС-5 — по GameInstance.CurrentCar, где стоит — точка
-  -- PlayerCarSpawn_C (неподвижный актор уровня; машина стоит ровно на ней)
-  -- задняя дверь БТР: луч взгляда попал в компонент RearDoor — R открывает/закрывает
+  -- your own ZIS-5 at home -> onto the stand. We never touch the cars themselves (the game and the co-op mod respawn them in the lot,
+  -- and calling a method on a car being deleted froze the game): which ZIS-5 comes from GameInstance.CurrentCar, where it stands from
+  -- PlayerCarSpawn_C (a static level actor; the car sits exactly on it)
+  -- BTR rear door: the view ray hit the RearDoor component, R opens or closes it
   if not t and not valid(held) and F.doorStep(p, pawn, cl, fw, pressed) then return end
   if not t and not valid(held) and not _G.ZFIT_NOCAR and ZNet.isHost() then
     local g = FindFirstOf("OstaGameInstance_C")

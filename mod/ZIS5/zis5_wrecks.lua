@@ -1,16 +1,16 @@
--- Остовы ЗИС-5 и БТР-152 (мод «ЗИС-5»): на картах лежат остовы (ZIS5Wreck_C, BTR152Wreck_C; модель — e.model,
--- V.MODELS) — кузов и двигатель по деталям (двигатель у моделей общий), запчасти
--- закопаны рядом. E/F на остове — меню: поставить детали, прицепить, эвакуатор, сделать своей машиной, экспонат,
--- продать. Реестр — у хоста в vehicles_slot<N>.txt (папка мода). В кооперативе (LARP-Together) хост рассылает
--- состояние, гости шлют запросы — через zis5_net (мост кооп-мода).
--- Хост — авторитет: реестр в vehicles_slot<N>.txt, рассылает состояние; гости шлют запросы.
---   vset|id|level|x|y|z|yaw|buried|<детали по порядку модели через запятую>|towed|state|flags   состояние (хост -> все); flags: z — нужна высота земли, l — закопать запчасти, B — БТР-152
---   vdel|id                                                                   остов убран (собран/продан)
---   vget                                                                      гость: пришли всё
---   vreq|id|action                                                            гость: install/tow/evac/car/exhibit/sell
---   vok|delta|text   vfail|text                                               ответ хоста запросившему
--- Остов — наследник StaticInteractable_C: E на нём вызывает Interacted (хук ниже) -> меню.
--- Запчасти ставятся так: бросить рядом с остовом (до 4 м) и нажать Install — одинаково у хоста и гостя.
+-- ZIS-5 and BTR-152 wrecks (Vehicle Larpstoration): wrecks lie on the maps (ZIS5Wreck_C, BTR152Wreck_C; model is e.model,
+-- V.MODELS) with body and engine broken down into parts (the engine is shared between models), spare parts
+-- buried nearby. E/F on a wreck opens the menu: install parts, tow, call a tow truck, make it your car, exhibit,
+-- sell. The registry lives with the host in vehicles_slot<N>.txt (mod folder). In co-op (LARP-Together) the host broadcasts
+-- the state and guests send requests, all through zis5_net (the co-op mod bridge).
+-- The host is the authority: registry in vehicles_slot<N>.txt, broadcasts state; guests send requests.
+--   vset|id|level|x|y|z|yaw|buried|<parts in model order, comma-separated>|towed|state|flags   state (host -> all); flags: z = needs ground height, l = bury the parts, B = BTR-152
+--   vdel|id                                                                   wreck gone (assembled or sold)
+--   vget                                                                      guest: send me everything
+--   vreq|id|action                                                            guest: install/tow/evac/car/exhibit/sell
+--   vok|delta|text   vfail|text                                               host's answer to whoever asked
+-- A wreck is a StaticInteractable_C child: E on it calls Interacted (hooked below) -> menu.
+-- Installing parts: drop them next to the wreck (within 4 m) and press Install, same for host and guest.
 local N = _G.ZNet
 local V = _G.ZWrecks or {}
 _G.ZWrecks = V
@@ -47,7 +47,7 @@ V.PARTS.eng_gearbox     = ep("ZIS5Gearbox", "Gearbox", 1, {"Part_eng_gearbox"}, 
 V.ORDER = {"engine", "radiator", "hood_L", "hood_R", "headlamp", "fender_L", "fender_R", "bumper", "wheel",
   "eng_head", "eng_plug", "eng_manifold", "eng_carb", "eng_fuelpump", "eng_distributor", "eng_generator", "eng_starter",
   "eng_fan", "eng_oilfilter", "eng_gearbox"}
--- БТР-152: свои кузовные детали (Part_b_*), двигатель с навесным и радиатор — общие с ЗИС-5 (те же предметы)
+-- BTR-152: its own body parts (Part_b_*); the engine with its add-ons and the radiator are shared with the ZIS-5 (same items)
 local function bp(cls, label, n, comps, needs)
   return {cls = MODS .. "Items/" .. cls .. "." .. cls .. "_C", n = n, label = label, comps = comps, needs = needs}
 end
@@ -60,61 +60,61 @@ V.PARTS.b_wheel  = bp("BTR152Wheel", "Wheels", 6, {"Part_b_wheel_1", "Part_b_whe
 V.ORDER_BTR = {"engine", "radiator", "b_hood", "b_grille", "b_bumper", "b_lamp", "b_wheel",
   "eng_head", "eng_plug", "eng_manifold", "eng_carb", "eng_fuelpump", "eng_distributor", "eng_generator", "eng_starter",
   "eng_fan", "eng_oilfilter", "eng_gearbox"}
--- все виды деталей (порядок строк меню, счётчиков в реестре, книги)
+-- every part type (order of menu rows, registry counters and the book)
 V.ALL = {}
 do local seen = {}; for _, o in ipairs({V.ORDER, V.ORDER_BTR}) do for _, k in ipairs(o) do if not seen[k] then seen[k] = true; V.ALL[#V.ALL + 1] = k end end end end
--- цена установленной детали при продаже остова (центы)
+-- value of an installed part when selling the wreck (cents)
 V.PART_VALUE = {engine = 100000, radiator = 40000, hood_L = 15000, hood_R = 15000, headlamp = 5000, fender_L = 15000,
   fender_R = 15000, bumper = 6000, wheel = 12000, eng_head = 20000, eng_plug = 500, eng_manifold = 10000, eng_carb = 8000,
   eng_fuelpump = 4000, eng_distributor = 5000, eng_generator = 10000, eng_starter = 10000, eng_fan = 5000,
   eng_oilfilter = 3000, eng_gearbox = 40000,
   b_hood = 40000, b_grille = 25000, b_bumper = 8000, b_lamp = 4000, b_wheel = 15000}
--- деталь стоит, только если стоит то, на что она ставится
+-- a part is only present if whatever it mounts on is present too
 local function mounted(e, k)
   local need = V.PARTS[k].needs
   if not need then return true end
   return (e.have[need] or 0) >= V.PARTS[need].n and mounted(e, need)
 end
 V.mounted = mounted
-V.CAR_ID = 990101                                   -- собранный ЗИС-5 (бортовой), ZAssets.vehicles
-V.CAR_MESH = MODS .. "Meshes/SM_ZIS5.SM_ZIS5"       -- вид экспоната
-V.evacPrice = 25000                                 -- эвакуатор, центы (250 EUR)
-V.sellWreck = 150000                                -- продать остов как есть (за каждую запчасть — добавка)
-V.sellDone = 900000                                 -- продать собранный
-V.reach = 650                                       -- см: дальше меню закрывается
-V.partRadius = 400                                  -- запчасти «рядом с остовом»
-V.towRadius = 2500                                  -- своя машина рядом — можно прицепить
-V.dropZ = -21                                       -- остов без колёс садится на тормозные барабаны
-V.home = {level = "Home", x = 4120, y = 3380, yaw = -90}   -- место во дворе (рядом со стоянкой машины игрока)
-V.spots = {Pine = {{x = -4300, y = -3900, yaw = 35}}}      -- место первых остовов (до 1.1; новые — случайно)
+V.CAR_ID = 990101                                   -- assembled ZIS-5 (flatbed), ZAssets.vehicles
+V.CAR_MESH = MODS .. "Meshes/SM_ZIS5.SM_ZIS5"       -- what the exhibit looks like
+V.evacPrice = 25000                                 -- tow truck, cents (250 EUR)
+V.sellWreck = 150000                                -- sell the wreck as is (each part adds a bonus)
+V.sellDone = 900000                                 -- sell an assembled one
+V.reach = 650                                       -- cm: any further and the menu closes
+V.partRadius = 400                                  -- parts "next to the wreck"
+V.towRadius = 2500                                  -- your own car this close can tow it
+V.dropZ = -21                                       -- a wreck without wheels sits down on its brake drums
+V.home = {level = "Home", x = 4120, y = 3380, yaw = -90}   -- spot in the yard (next to the player car lot)
+V.spots = {Pine = {{x = -4300, y = -3900, yaw = 35}}}      -- where the first wrecks lay (before 1.1; new ones are random)
 
--- ===== стапель и кузова =====
--- стапель дома: собранный ЗИС-5 ставится сюда (удерживать R, глядя на свою машину дома) — разбирать, менять детали
--- и кузов; «Make it my car» — машина с выбранным кузовом. Место — ровно, в 8 м от места остова (проба stand_probe)
+-- ===== work stand and bodies =====
+-- work stand at home: an assembled ZIS-5 goes here (hold R while looking at your car at home) to strip it, swap parts
+-- and the body; "Make it my car" gives you the car with the chosen body. The spot is flat, 8 m from the wreck spot (stand_probe)
 V.standSpot = {level = "Home", x = 4120, y = 2580, yaw = -90}
-V.BODIES = {   -- порядок = выбор в меню; id — номер машины (ZAssets.vehicles), price — цена кузова (центы), mats — отличия
+V.BODIES = {   -- order = menu order; id is the car number (ZAssets.vehicles), price is the body price (cents), mats are the differences
   {k = "cargo", cls = "ZIS5", id = 990101, label = "Cargo bed", price = 0},
   {k = "tanker", cls = "ZIS5Tanker", id = 990102, label = "Fuel tanker", price = 180000},
   {k = "fire", cls = "ZIS5Fire", id = 990103, label = "Fire engine", price = 220000,
    mats = {Body = "RedPaint", Trim = "Black", Rim = "RedPaint", Wood = "FurnitureWood2", Shell = "LightMetal"},
-   -- детали на стапеле (имена слотов из Lua не читаются — по исходному материалу): кузовные — краска, колёса — и диски
+   -- parts on the stand (slot names can't be read from Lua, so we go by the source material): body parts get paint, wheels get rims too
    partMats = {OliveGreen = "RedPaint"}, wheelMats = {OliveGreen = "RedPaint", DarkGrayPaint = "RedPaint"}},
   {k = "aa", cls = "ZIS5AA", id = 990104, label = "AA gun 72-K", price = 350000},
   {k = "searchlight", cls = "ZIS5Searchlight", id = 990105, label = "Searchlight", price = 250000},
   {k = "kitchen", cls = "ZIS5Kitchen", id = 990106, label = "Field kitchen", price = 150000},
-  -- БТР-152: открытый со съёмным брезентом и зенитный БТР-152А (ЗПТУ-2)
+  -- BTR-152: open top with a removable tarp, plus the anti-aircraft BTR-152A (ZPTU-2)
   {k = "btr", model = "btr", cls = "BTR152", id = 990111, label = "Open, with tarp", price = 0},
   {k = "btra", model = "btr", cls = "BTR152A", id = 990112, label = "AA mount ZPTU-2", price = 450000},
 }
 V.BODY, V.BODY_BY_ID = {}, {}
 for i, b in ipairs(V.BODIES) do b.i = i; b.model = b.model or "zis5"; V.BODY[b.k] = b; V.BODY_BY_ID[b.id] = b end
 local BODY_FLAG = {tanker = "T", fire = "F", aa = "A", searchlight = "L", kitchen = "K", btra = "Y"}
-V.OWNED0 = {cargo = true, btr = true}   -- первые кузова моделей — даром
-V.owned = V.owned or {cargo = true, btr = true}   -- купленные кузова (строка b| в реестре)
+V.OWNED0 = {cargo = true, btr = true}   -- each model's first body is free
+V.owned = V.owned or {cargo = true, btr = true}   -- bought bodies (line b| in the registry)
 
--- ===== модели машин =====
--- order — детали модели; wheel — вид колёс (без них остов садится на барабаны: dropZ); def — кузов по умолчанию;
--- doors — двери-компоненты остова (красятся ржавчиной вместе с ним)
+-- ===== vehicle models =====
+-- order is the model's parts; wheel is the wheel type (without wheels the wreck sits on its drums: dropZ); def is the default body;
+-- doors are the wreck's door components (they rust along with it)
 V.MODELS = {
   zis5 = {k = "zis5", name = "ZIS-5", wreck = V.WRECK, order = V.ORDER, wheel = "wheel", dropZ = -21, def = "cargo",
           sellWreck = 150000, sellDone = 900000, flag = ""},
@@ -132,29 +132,29 @@ local function has(e, k) return MD(e).has[k] == true end
 local function bodyOf(e) return V.BODY[e.body or ""] or V.BODY[MD(e).def] end
 V.MD, V.has, V.bodyOf = MD, has, bodyOf
 
--- ===== баланс =====
-V.wreckLevel = "Pine"           -- где находят остовы (случайная точка поля раскопок карты)
-V.chance, V.pityStep = 0.30, 0.20   -- после сна: шанс нового остова; каждый сон без остова прибавляет pityStep
-V.expire = 5                    -- ненайденный остов пропадает через столько снов
-V.findRadius = 2500             -- подошёл ближе — остов найден (больше не пропадёт)
--- вероятность, что деталь (каждый экземпляр) ещё стоит на остове
+-- ===== balance =====
+V.wreckLevel = "Pine"           -- where wrecks turn up (a random spot in the map's dig field)
+V.chance, V.pityStep = 0.30, 0.20   -- after sleep: chance of a new wreck; every sleep without one adds pityStep
+V.expire = 5                    -- an unfound wreck vanishes after this many sleeps
+V.findRadius = 2500             -- get closer than this and the wreck counts as found (it won't vanish anymore)
+-- chance that a part (each copy) is still on the wreck
 V.ON = {engine = 0.75, radiator = 0.45, hood_L = 0.4, hood_R = 0.4, headlamp = 0.3, fender_L = 0.5, fender_R = 0.5,
   bumper = 0.4, wheel = 0.55, eng_head = 0.5, eng_plug = 0.3, eng_manifold = 0.5, eng_carb = 0.3, eng_fuelpump = 0.3,
   eng_distributor = 0.3, eng_generator = 0.35, eng_starter = 0.4, eng_fan = 0.4, eng_oilfilter = 0.35, eng_gearbox = 0.55,
   b_hood = 0.6, b_grille = 0.5, b_bumper = 0.45, b_lamp = 0.3, b_wheel = 0.5}
-V.btrChance = 0.35              -- новый остов — БТР-152 (иначе ЗИС-5)
-V.TIER = {near = 0.50, far = 0.30}  -- недостающие: рядом / далеко и глубоко; остальное — не на этом поле (away)
-V.NEAR = {r0 = 600, r1 = 2000, depth = 30}      -- рядом: 6–20 м, 30 см (3 раскопа)
-V.FAR = {r0 = 2000, r1 = 4500, depth = 55}      -- далеко: 20–45 м, 55 см (6 раскопов, детектор слышит хуже)
-V.awayChance = 0.35             -- после сна каждая «пропавшая» деталь может найтись: на другом поле или на рынке
+V.btrChance = 0.35              -- a new wreck is a BTR-152 (otherwise a ZIS-5)
+V.TIER = {near = 0.50, far = 0.30}  -- missing parts: near / far and deep; the rest is not on this field at all (away)
+V.NEAR = {r0 = 600, r1 = 2000, depth = 30}      -- near: 6-20 m, 30 cm deep (3 digs)
+V.FAR = {r0 = 2000, r1 = 4500, depth = 55}      -- far: 20-45 m, 55 cm deep (6 digs, harder for the detector to hear)
+V.awayChance = 0.35             -- after sleep every "missing" part may turn up: on another field or at the market
 V.awayLevels = {"Aspen", "Fair", "Birch", "Market"}
-V.salePrice = 1.6               -- на рынке — дороже цены детали, зато чистая и целая
-V.BROKEN = 0.25                 -- выкопанная деталь сломана (BeyondRepair: чинить на верстаке игры); иначе ржавая
-V.RUSTY = 0.6                   -- ржавая деталь в состоянии машины (чистая — 1)
+V.salePrice = 1.6               -- at the market it costs more than the part price, but it's clean and whole
+V.BROKEN = 0.25                 -- a dug-up part is broken (BeyondRepair: fix it on the game's workbench); otherwise rusty
+V.RUSTY = 0.6                   -- a rusty part's share of the car condition (clean is 1)
 
 V.list = V.list or {}      -- id -> entry
-V.actors = V.actors or {}  -- id -> actor (на этой стороне)
-V.lootDone = V.lootDone or {}   -- id -> запчасти закопаны на этом заходе на поле (сбрасывается со сменой карты)
+V.actors = V.actors or {}  -- id -> actor (on this side)
+V.lootDone = V.lootDone or {}   -- id -> parts already buried on this visit to the field (reset on map change)
 
 local function valid(o) return o ~= nil and o ~= false and o:IsValid() end
 local function gi() return FindFirstOf("OstaGameInstance_C") end
@@ -165,8 +165,8 @@ local function level()
   return ok and s or ""
 end
 local function classPath(a) return (a:GetClass():GetFullName():gsub("^%S+%s+", "")) end
--- машина игрока: ближайшая к точке PlayerCarSpawn_C (на карте бывают и другие машины, например на продаже);
--- «призраки» в (0,0) — так игра паркует лишние акторы
+-- the player car: the one closest to PlayerCarSpawn_C (maps can hold other cars, say ones for sale);
+-- "ghosts" at (0,0) are how the game parks spare actors
 local function carOf()
   local sp = FindFirstOf("PlayerCarSpawn_C")
   local p = pc()
@@ -185,8 +185,8 @@ local function carOf()
 end
 V.carOf = carOf
 
--- ===== состояние =====
--- состояние поставленных деталей: строка по экземплярам, r — ржавая, g — чистая (e.have[k] = длина строки)
+-- ===== state =====
+-- condition of installed parts: one char per copy, r = rusty, g = clean (e.have[k] = string length)
 local function condOf(e, k)
   local c, n = (e.cond and e.cond[k]) or "", e.have[k] or 0
   if #c < n then c = c .. string.rep("r", n - #c) elseif #c > n then c = c:sub(1, n) end
@@ -201,7 +201,7 @@ local function takePart(e, k)
   return c:sub(-1)
 end
 V.condOf, V.putPart, V.takePart = condOf, putPart, takePart
--- состояние машины 0..1: чистая деталь — 1, ржавая — V.RUSTY, нет детали — 0
+-- car condition 0..1: clean part is 1, rusty is V.RUSTY, missing is 0
 function V.condition(e)
   local s, n = 0, 0
   for _, k in ipairs(MD(e).order) do
@@ -213,13 +213,13 @@ function V.condition(e)
   end
   return n > 0 and s / n or 0
 end
--- в реестре: "0" — нет, иначе строка состояний ("rrg"); старые записи — число (все ржавые)
+-- in the registry: "0" means none, otherwise a condition string ("rrg"); old records hold a number (all rusty)
 local function partsStr(e)
   local t = {}
   for _, k in ipairs(MD(e).order) do local c = condOf(e, k); t[#t + 1] = (c == "") and "0" or c end
   return table.concat(t, ",")
 end
--- счётчики деталей по видам: "engine:1;wheel:3"
+-- part counters by type: "engine:1;wheel:3"
 local function countsStr(t)
   local o = {}
   for _, k in ipairs(V.ALL) do if t and (t[k] or 0) > 0 then o[#o + 1] = k .. ":" .. t[k] end end
@@ -231,8 +231,8 @@ local function countsOf(s)
   for k, n in s:gmatch("([%w_]+):(%d+)") do t[k] = tonumber(n) end
   return t
 end
--- full — для файла: ещё место находки (поле, где закопаны запчасти) и счётчики «на поле» / «закопать заново»;
--- в сеть (vset) — без них, гостю не нужны
+-- full is for the file: also the find spot (the field where the parts are buried) and the "on field" / "rebury" counters;
+-- the network version (vset) skips them, guests don't need them
 local function encode(e, full)
   local t = {e.id, e.level, math.floor(e.x), math.floor(e.y), math.floor(e.z), math.floor(e.yaw), math.floor(e.buried or 0),
     partsStr(e), e.towed and 1 or 0, e.state or "wreck",
@@ -245,7 +245,7 @@ local function encode(e, full)
   end
   return table.concat(t, "|")
 end
-local function decode(f, i)   -- f — поля, i — индекс id
+local function decode(f, i)   -- f is the fields, i is the id index
   local e = {id = tonumber(f[i]), level = f[i + 1], x = tonumber(f[i + 2]), y = tonumber(f[i + 3]), z = tonumber(f[i + 4]),
     yaw = tonumber(f[i + 5]), buried = tonumber(f[i + 6]) or 0, have = {}, towed = f[i + 8] == "1", state = f[i + 9] or "wreck"}
   local fl = f[i + 10] or ""
@@ -271,11 +271,11 @@ local function decode(f, i)   -- f — поля, i — индекс id
   e.age, e.far, e.away = tonumber(f[i + 16] or "") or 0, countsOf(f[i + 17]), countsOf(f[i + 18])
   return e
 end
--- поле находки: где закопаны запчасти этого остова (у старых записей — место находки, а у увезённого домой — Pine)
+-- find field: where this wreck's parts are buried (old records use the find spot, and a wreck towed home uses Pine)
 local function lootOrigin(e)
   if e.lootLevel then return e.lootLevel, e.lootX or e.x, e.lootY or e.y end
   if e.level ~= "Home" then return e.level, e.x, e.y end
-  local s = V.spots.Pine[1]; return "Pine", s.x, s.y           -- в 1.0 остовы находят только там
+  local s = V.spots.Pine[1]; return "Pine", s.x, s.y           -- in 1.0 wrecks only turned up there
 end
 V.lootOrigin = lootOrigin
 local function file()
@@ -287,16 +287,16 @@ function V.save()
   f:write("next|" .. (V.nextId or 1) .. "\n")
   f:write("g|" .. (V.pity or 0) .. "\n")
   for _, e in pairs(V.list) do f:write(encode(e, true) .. "\n") end
-  -- «пропавшие» детали, нашедшиеся в другом месте: x|остов|деталь|карта|bury/sale|wait/placed|x|y
+  -- "missing" parts that turned up elsewhere: x|wreck|part|map|bury/sale|wait/placed|x|y
   for _, x in ipairs(V.elsewhere or {}) do
     f:write(table.concat({"x", x.wid, x.k, x.level, x.mode, x.state, math.floor(x.x or 0), math.floor(x.y or 0)}, "|") .. "\n")
   end
-  if V.carCond then f:write("c|" .. V.carCond .. "\n") end   -- собранный ЗИС-5: детали и их состояние
-  for m, c in pairs(V.carConds or {}) do f:write("cm|" .. m .. "|" .. c .. "\n") end   -- то же у других моделей
+  if V.carCond then f:write("c|" .. V.carCond .. "\n") end   -- assembled ZIS-5: parts and their condition
+  for m, c in pairs(V.carConds or {}) do f:write("cm|" .. m .. "|" .. c .. "\n") end   -- same thing for the other models
   local ob = {}; for _, b in ipairs(V.BODIES) do if V.owned[b.k] then ob[#ob + 1] = b.k end end
-  f:write("b|" .. table.concat(ob, ",") .. "\n")   -- купленные кузова
+  f:write("b|" .. table.concat(ob, ",") .. "\n")   -- bought bodies
   local kn = {}; for _, k in ipairs(V.ALL) do if (V.known or {})[k] then kn[#kn + 1] = k end end
-  f:write("k|" .. table.concat(kn, ",") .. "\n")   -- опознанные книгой виды запчастей (zis5_book)
+  f:write("k|" .. table.concat(kn, ",") .. "\n")   -- part types identified with the book (zis5_book)
   f:close()
 end
 function V.load()
@@ -320,7 +320,7 @@ function V.load()
   f:close()
   return true
 end
--- детали собранной машины игрока (для стапеля): ЗИС-5 — строка c| (как до БТР), другие модели — cm|модель|...
+-- parts of the player's assembled car (for the stand): ZIS-5 uses line c| (as before the BTR), other models use cm|model|...
 function V.getCarCond(m) if m == "zis5" then return V.carCond end; return (V.carConds or {})[m] end
 function V.setCarCond(m, s)
   if m == "zis5" then V.carCond = s else V.carConds = V.carConds or {}; V.carConds[m] = s end
@@ -330,8 +330,8 @@ local function complete(e)
   return true
 end
 
--- ===== мир =====
--- первое попадание луча сверху вниз: высота и имя физматериала
+-- ===== world =====
+-- first hit of a ray cast straight down: height and physical material name
 local function groundHit(x, y, zHint)
   local KS = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
   local hit = {}
@@ -339,7 +339,7 @@ local function groundHit(x, y, zHint)
   local ok = pcall(function()
     KS:LineTraceSingle(pc():GetWorld(), {X = x, Y = y, Z = (zHint or 0) + 20000}, {X = x, Y = y, Z = (zHint or 0) - 20000}, 0, false, {}, 0, hit, true, clear, clear, 0)
   end)
-  -- выходная структура приходит прямо полями (hit.bBlockingHit, hit.ImpactPoint), без обёртки OutHit
+  -- the out struct comes back as plain fields (hit.bBlockingHit, hit.ImpactPoint), no OutHit wrapper
   if not (ok and hit.bBlockingHit) then return nil end
   local pm
   pcall(function() local m = hit.PhysMaterial; if m and m.Get then m = m:Get() end; if m and m:IsValid() then pm = m:GetFName():ToString() end end)
@@ -348,10 +348,10 @@ end
 local function groundZ(x, y, zHint) return (groundHit(x, y, zHint)) end
 V.groundZ = groundZ
 
--- точка для закопанной запчасти: лопата игры копает только по физматериалу Terrain (ItemParent_C:
--- LineTraceForTerrainFunction сравнивает PhysMat). Под деревом или в камне (Foliage, ~7% точек на Pine) деталь
--- повисла бы в кроне или в камне без физики, и остов уже не собрать — такие точки пропускаем.
--- поле раскопок карты: коробки BuriedItemSpawner_C игры (с масштабом актора); вне их не закапываем
+-- a spot for a buried part: the game's shovel only digs on the Terrain physical material (ItemParent_C:
+-- LineTraceForTerrainFunction compares PhysMat). Under a tree or in rock (Foliage, ~7% of spots on Pine) the part
+-- would hang in the canopy or sit in stone with no physics and the wreck could never be finished, so we skip those spots.
+-- the map's dig field: the game's BuriedItemSpawner_C boxes (scaled by the actor); nothing gets buried outside them
 function V.fieldBoxes()
   local out = {}
   for _, a in ipairs(FindAllOf("BuriedItemSpawner_C") or {}) do
@@ -369,7 +369,7 @@ local function inBoxes(boxes, x, y)
   for _, b in ipairs(boxes) do if math.abs(x - b.x) <= b.hx and math.abs(y - b.y) <= b.hy then return true end end
   return false
 end
--- старт игрока и стоянка машины: остов и детали не кладём ближе r
+-- player start and the car lot: keep wrecks and parts at least r away
 local function nearStart(x, y, r)
   for _, cn in ipairs({"PlayerStart", "PlayerCarSpawn_C"}) do
     for _, a in ipairs(FindAllOf(cn) or {}) do
@@ -381,7 +381,7 @@ local function nearStart(x, y, r)
   end
   return false
 end
--- случайная точка поля раскопок, где копает лопата игры (Terrain)
+-- a random spot in the dig field where the game's shovel can dig (Terrain)
 function V.fieldPoint(margin)
   local boxes = V.fieldBoxes(); if #boxes == 0 then return nil end
   for _ = 1, 60 do
@@ -393,14 +393,14 @@ function V.fieldPoint(margin)
     end
   end
 end
--- место для остова: середина поля, ровно (углы кузова на Terrain, перепад < 70 см), вдали от других остовов
+-- a spot for a wreck: middle of the field, flat (body corners on Terrain, under 70 cm of drop), away from other wrecks
 function V.wreckSpot(lvl)
   for _ = 1, 80 do
     local x, y, gz = V.fieldPoint(0.6)
     if not x then return nil end
     local yaw = math.random(0, 359); local f, r = math.rad(yaw), math.rad(yaw + 90)
     local zmin, zmax, ok = gz, gz, true
-    -- сетка 5×3 по кузову с запасом ~1 м: везде сверху первым — земля (не крона, не ствол, не камень)
+    -- a 5x3 grid over the body with ~1 m of margin: the first thing from above must be ground everywhere (no canopy, trunk or rock)
     for _, a1 in ipairs({-420, -210, 0, 210, 420}) do
       for _, a2 in ipairs({-180, 0, 180}) do
         if ok then
@@ -429,14 +429,14 @@ function V.lootSpot(e, tier)
       if gz and pm == "Terrain" then return x, y, gz, true end
     end
   end
-  -- копать негде: положить сбоку от остова (2.5 м поперёк кузова), не закапывая (с физикой — сама ляжет)
+  -- nowhere to dig: put it beside the wreck (2.5 m across the body) without burying it (physics will settle it)
   local a = math.rad((e.yaw or 0) + 90)
   local x, y = e.x + math.cos(a) * 250, e.y + math.sin(a) * 250
   return x, y, (groundZ(x, y, e.z) or e.z) + 40, false
 end
 
 local function quat(yaw, pitch, roll)
-  -- Z(yaw) * Y(pitch) * X(roll), градусы
+  -- Z(yaw) * Y(pitch) * X(roll), degrees
   local cy, sy = math.cos(math.rad(yaw) / 2), math.sin(math.rad(yaw) / 2)
   local cp, sp = math.cos(math.rad(pitch) / 2), math.sin(math.rad(pitch) / 2)
   local cr, sr = math.cos(math.rad(roll) / 2), math.sin(math.rad(roll) / 2)
@@ -460,8 +460,8 @@ local function gameMat(n)
   local m = StaticFindObject(P); if not valid(m) then pcall(function() LoadAsset(P) end); m = StaticFindObject(P) end
   return valid(m) and m or nil
 end
--- comp — меш-компонент; rusty — красить ржавчиной; mesh — откуда брать исходные материалы;
--- over — замена материалов для чистых деталей по имени исходного материала (пожарный: OliveGreen -> RedPaint)
+-- comp is the mesh component; rusty means paint it with rust; mesh is where the source materials come from;
+-- over swaps materials on clean parts by source material name (fire engine: OliveGreen -> RedPaint)
 local function paintRust(comp, rusty, mesh, over)
   local m = rusty and corroded()
   pcall(function()
@@ -477,7 +477,7 @@ local function paintRust(comp, rusty, mesh, over)
   end)
 end
 V.paintRust = paintRust
--- детали в мире: ржавые (MetalsRestored=false) — красим; почищенные игрой — возвращаем материалы
+-- parts in the world: rusty ones (MetalsRestored=false) get painted; ones the game cleaned get their materials back
 V.rusted = V.rusted or {}
 function V.rustPass()
   for _, info in pairs(V.PARTS) do
@@ -497,7 +497,7 @@ end
 local function whole(e) return e.state == "exhibit" or (e.stand and complete(e)) end
 local function applyLook(e, a)
   if not valid(a) then return end
-  -- двери остова БТР: ржавые вместе с ним, на стапеле и у собранного — в краске
+  -- BTR wreck doors: rusty along with it, painted on the stand and once assembled
   for _, d in ipairs(MD(e).doors or {}) do
     pcall(function() local c = a[d]; if valid(c) then paintRust(c, not (whole(e) or e.stand), c.StaticMesh) end end)
   end
@@ -523,7 +523,7 @@ local function applyLook(e, a)
     return
   end
   local over
-  if e.stand then   -- на стапеле, не собрана: основа выбранного кузова в чистой краске (без съёмных деталей)
+  if e.stand then   -- on the stand, not assembled: the chosen body base in clean paint (no removable parts)
     local b = bodyOf(e)
     over = b
     local m = ZAssets.load(MODS .. "Meshes/SM_" .. b.cls .. "Stand.SM_" .. b.cls .. "Stand")
@@ -548,7 +548,7 @@ local function applyLook(e, a)
 end
 
 V.applyLook = applyLook
--- высота: на стапеле и экспонат — ровно (без колёс — на барабанах), остов в поле — с креном
+-- height: on the stand and as an exhibit it sits level (on its drums without wheels), a wreck in the field tilts
 local function wantZ(e)
   if whole(e) then return e.z end
   local m = MD(e)
@@ -570,7 +570,7 @@ function V.spawn(e)
   applyLook(e, a)
 end
 
--- что должно стоять на этой карте
+-- what should be standing on this map
 function V.sync()
   local lvl = level()
   for id, a in pairs(V.actors) do
@@ -598,7 +598,7 @@ local function changed(e)
   else despawn(e.id) end
 end
 
--- ===== генерация (хост) =====
+-- ===== generation (host) =====
 local function newWreck(lvl, spot, have, buried)
   local e = {id = V.nextId or 1, level = lvl, x = spot.x, y = spot.y, z = spot.z or 0, yaw = spot.yaw or 0, buried = buried or 0,
     have = have, towed = false, state = "wreck", needZ = spot.z == nil, needLoot = true,
@@ -607,9 +607,9 @@ local function newWreck(lvl, spot, have, buried)
   V.list[e.id] = e
   return e
 end
--- новый остов: что стоит на месте (V.ON, по экземплярам; ставится только на то, на что крепится), недостающие —
--- рядом / далеко и глубоко / не на этом поле (V.TIER). Место выбирается при заходе на карту (needSpot), до того
--- остов «не найден» (hidden): не найдёшь за V.expire снов — пропадёт.
+-- a new wreck: what's still on it (V.ON, per copy; a part only sits on what it mounts to), the missing ones go
+-- near / far and deep / off this field (V.TIER). The spot is picked when you enter the map (needSpot), until then
+-- the wreck is "not found" (hidden): miss it for V.expire sleeps and it's gone.
 function V.newRandomWreck(lvl, model)
   model = V.MODELS[model or ""] and model or "zis5"
   local order = V.MODELS[model].order
@@ -631,18 +631,18 @@ function V.newRandomWreck(lvl, model)
   local e = newWreck(lvl, {x = 0, y = 0, yaw = 0}, have, 0)
   e.model = model
   e.needSpot, e.hidden, e.age, e.far, e.away, e.lootLevel = true, true, 0, far, away, lvl
-  e.cond = {}; for _, k in ipairs(order) do e.cond[k] = string.rep("r", have[k]) end   -- на остове всё ржавое
+  e.cond = {}; for _, k in ipairs(order) do e.cond[k] = string.rep("r", have[k]) end   -- everything on a wreck is rusty
   log("vehicles: new " .. model .. " wreck #" .. e.id .. " on " .. lvl .. ": on it " .. partsStr(e) .. "; far " .. countsStr(far) .. "; away " .. countsStr(away))
   return e
 end
--- первый запуск на слоте: остова ещё нет — он появится после сна (V.roll)
+-- first run on this slot: no wreck yet, one shows up after sleeping (V.roll)
 function V.generateInitial()
   math.randomseed(os.time())
   V.list, V.nextId, V.pity, V.elsewhere = {}, 1, 0, {}
   V.save()
   log("vehicles: new registry, first wreck may appear after sleeping")
 end
--- после сна: может появиться остов (если на поле нет ненайденного/лежащего там)
+-- after sleep: a wreck may appear (if there isn't an unfound or lying one on the field already)
 function V.roll()
   for _, e in pairs(V.list) do if e.state == "wreck" and e.level == V.wreckLevel and not e.towed then return end end
   local ch = math.min(1, V.chance + V.pityStep * (V.pity or 0))
@@ -650,8 +650,8 @@ function V.roll()
   else V.pity = (V.pity or 0) + 1; log(string.format("vehicles: no new wreck this time (chance %.0f%%)", ch * 100)) end
 end
 
--- деталь в мир: cond — "r" ржавая, "b" сломанная (и ржавая), "g" чистая; buried — глубина (см) или nil;
--- sale — цена в центах (товар на рынке). Состояние — средствами игры: CorrodeMetals / BeyondRepair (сохраняются игрой).
+-- a part into the world: cond is "r" rusty, "b" broken (and rusty), "g" clean; buried is the depth (cm) or nil;
+-- sale is a price in cents (market goods). Condition uses the game's own tools: CorrodeMetals / BeyondRepair (the game saves them).
 function V.spawnPart(k, x, y, z, cond, buried, sale)
   local cls = ZAssets.load(V.PARTS[k].cls); if not valid(cls) then return nil end
   local xf = {Rotation = quat(math.random(0, 359), 0, 0), Translation = {X = x, Y = y, Z = buried and z - buried or z},
@@ -663,17 +663,17 @@ function V.spawnPart(k, x, y, z, cond, buried, sale)
   if cond == "r" or cond == "b" then pcall(function() a:CorrodeMetals() end) end
   if cond == "b" then pcall(function() a.BeyondRepair = true end) end
   pcall(function() a:SetCurrentPrice() end); pcall(function() a:RefreshPriceTag() end)
-  -- в земле лежит без физики, как закопанные предметы игры; лопата поднимает ~10 см за раскоп
+  -- underground it has no physics, like the game's buried items; the shovel lifts it ~10 cm per dig
   if buried then pcall(function() a.RootMesh:SetSimulatePhysics(false) end) end
   return a
 end
 local function dugCond() return (math.random() < V.BROKEN) and "b" or "r" end
 
--- закопать недостающие запчасти на поле находки (их найдут металлоискателем и лопатой). Первый раз — все
--- недостающие, кроме «не на этом поле» (away); после пополнения полей сном (V.onRefresh) — только те, что лежали
--- на поле и пропали с его сейвом. needLoot снимает не закапывание, а сохранение поля игрой (V.onSaveItems).
+-- bury the missing parts on the find field (metal detector and shovel will find them). The first time it's every
+-- missing part except the "off this field" ones (away); after sleep refills the fields (V.onRefresh) only the ones that
+-- lay on the field and vanished with its save. needLoot is cleared not by burying but by the game saving the field (V.onSaveItems).
 local function onField(e, k)
-  if not has(e, k) then return 0 end   -- деталь другой модели
+  if not has(e, k) then return 0 end   -- a part from another model
   return V.PARTS[k].n - (e.have[k] or 0) - ((e.away or {})[k] or 0)
 end
 local function spawnLoot(e)
@@ -697,7 +697,7 @@ local function spawnLoot(e)
     (top > 0 and (", " .. top .. " on the surface") or ""))
 end
 
--- игра сохраняет вещи карты (хук после SaveItems: объект уже заполнен): сколько запчастей ЗИС-5 осталось на поле
+-- the game saves the map's items (post-hook on SaveItems: the object is already filled): how many ZIS-5 parts are left on the field
 local function id2k()
   if not V.ID2K then
     V.ID2K = {}
@@ -705,8 +705,8 @@ local function id2k()
   end
   return V.ID2K
 end
--- детали «в другом месте» на этой карте: положенные на этом заходе — теперь в сейве (placed); подобранные игроком
--- (в сейве карты рядом с местом такой нет) — больше не наши
+-- "elsewhere" parts on this map: the ones placed this visit are in the save now (placed); ones a player picked up
+-- (no such item near the spot in the map save) aren't ours anymore
 local function saveElsewhere(obj, lvl)
   local mine = {}
   for i, x in ipairs(V.elsewhere or {}) do if x.level == lvl then mine[#mine + 1] = x end end
@@ -740,7 +740,7 @@ function V.onSaveItems(obj)
   for _, e in pairs(V.list) do if e.state == "wreck" and lootOrigin(e) == lvl then mine[#mine + 1] = e end end
   if #mine == 0 then if changedX then V.save() end; return end
   id2k()
-  -- каждую сохранённую запчасть — ближайшему остову этого поля, которому такая ещё нужна (без удвоений)
+  -- every saved part goes to the nearest wreck on this field that still needs one (no doubling up)
   for _, e in ipairs(mine) do e.field = {} end
   local total = {}
   obj.Items:ForEach(function(i, it)
@@ -761,7 +761,7 @@ function V.onSaveItems(obj)
   end)
   local per = {}
   for _, e in ipairs(mine) do
-    -- закопанное на этом заходе теперь в сейве поля (вышел без сохранения — закопаем то же самое снова)
+    -- what got buried this visit is now in the field save (leave without saving and we bury the same again)
     if e.needLoot and V.lootDone[e.id] then e.needLoot = nil; e.rebury = nil end
     local n = 0; for _, c in pairs(e.field) do n = n + c end
     per[#per + 1] = "#" .. e.id .. "=" .. n
@@ -771,8 +771,8 @@ function V.onSaveItems(obj)
     " (wrecks " .. table.concat(per, " ") .. ")")
 end
 
--- сон пополняет поля: игра стирает сейвы «обновляемых» карт (Pine и др.), а с ними — запчасти, что там лежали.
--- Закопать заново ровно их (по последнему сохранению поля): унесённые домой не удваиваются.
+-- sleep refills the fields: the game wipes the saves of "refreshable" maps (Pine and friends) and the parts lying there go with them.
+-- Bury exactly those again (per the last field save): parts carried home never get doubled.
 function V.onRefresh()
   if not N.isHost() then return end
   local g = gi(); local slot = (g and g.CurrentSave and g.CurrentSave > 0) and g.CurrentSave or 1
@@ -780,24 +780,24 @@ function V.onRefresh()
   local function wipedLevel(L)
     local w = false; pcall(function() w = not GS():DoesSaveGameExist("Save" .. slot .. L, 0) end); return w
   end
-  -- ненайденный остов стареет и пропадает
+  -- an unfound wreck ages and vanishes
   for id, e in pairs(V.list) do
     if e.hidden then
       e.age = (e.age or 0) + 1
       if e.age >= V.expire then V.list[id] = nil; log("vehicles: wreck #" .. id .. " was never found and is gone") end
     end
   end
-  -- положенные на другом поле / рынке, но не подобранные, пропали со сном — снова «пропавшие»
+  -- parts placed on another field or the market but never picked up vanished with sleep, so they're "missing" again
   local keep = {}
   for _, x in ipairs(V.elsewhere or {}) do
     local e = V.list[x.wid]
-    if not e then -- остова уже нет
+    if not e then -- the wreck is gone already
     elseif x.state == "placed" and x.level ~= here and wipedLevel(x.level) then
       e.away = e.away or {}; e.away[x.k] = (e.away[x.k] or 0) + 1
     else keep[#keep + 1] = x end
   end
   V.elsewhere = keep
-  -- «пропавшие» детали найденных остовов могут найтись: закопаны на другом поле или лежат на рынке
+  -- "missing" parts of found wrecks may turn up: buried on another field or lying at the market
   for _, e in pairs(V.list) do
     if e.state == "wreck" and not e.hidden and e.away then
       for _, k in ipairs(MD(e).order) do
@@ -816,7 +816,7 @@ function V.onRefresh()
     local L = lootOrigin(e)
     local wiped = false
     pcall(function() wiped = not GS():DoesSaveGameExist("Save" .. slot .. L, 0) end)
-    -- на самом поле не трогаем: вещи этой карты ещё в мире, игра сохранит их снова при уходе
+    -- hands off the field itself: this map's items are still in the world and the game will save them again when you leave
     if e.state == "wreck" and L ~= "Home" and L ~= here and wiped and not e.needLoot then
       local rb, n = {}, 0
       for _, k in ipairs(MD(e).order) do
@@ -832,7 +832,7 @@ function V.onRefresh()
   V.save()
 end
 
--- на этой карте положить детали «в другом месте»: закопать на поле раскопок или выставить на прилавок рынка
+-- place "elsewhere" parts on this map: bury them in the dig field or put them on a market counter
 function V.placeElsewhere(lvl)
   for _, x in ipairs(V.elsewhere or {}) do
     if x.level == lvl and x.state == "wait" and not x.done then
@@ -851,12 +851,12 @@ function V.placeElsewhere(lvl)
         if px and V.spawnPart(x.k, px, py, gz, dugCond(), V.NEAR.depth) then x.x, x.y, ok = px, py, true; log("vehicles: " .. x.k .. " buried on " .. lvl) end
       end
       if ok then x.done = true
-      elseif x.mode == "sale" then x.level, x.mode = V.wreckLevel, "bury"   -- некуда выставить — закопаем на поле
+      elseif x.mode == "sale" then x.level, x.mode = V.wreckLevel, "bury"   -- nowhere to display it, so bury it in the field
       end
     end
   end
 end
--- свободный прилавок рынка: SellingSlot_C, рядом с которым нет предмета
+-- a free market counter: a SellingSlot_C with no item next to it
 function V.freeSlot()
   local items = FindAllOf("ItemParent_C") or {}
   local pts = {}
@@ -873,7 +873,7 @@ function V.freeSlot()
   return slots[math.random(#slots)]
 end
 
--- ===== действия (хост выполняет) =====
+-- ===== actions (the host runs them) =====
 local function partsNear(e, a)
   local l = a:K2_GetActorLocation(); local out = {}
   for k, info in pairs(V.PARTS) do
@@ -904,7 +904,7 @@ local function sellValue(e)
 end
 V.sellValue = sellValue
 
--- выполнить действие; wallet — деньги запросившего (центы); вернуть ok, delta (изменение его кошелька), текст
+-- run an action; wallet is the requester's money (cents); returns ok, delta (change to their wallet), text
 function V.act(id, action, wallet, arg)
   if action == "tostand" then return V.toStand() end
   local e = V.list[id]; if not e then return false, 0, "Gone" end
@@ -949,7 +949,7 @@ function V.act(id, action, wallet, arg)
     local b = bodyOf(e)
     V.list[id] = nil; despawn(id); V.save(); N.broadcast("vdel|" .. id)
     V.makeCar(b.id); return true, 0, string.format("%s (%s) is your car now - condition %d%%", MD(e).name, b.label:lower(), pct)
-  elseif action == "body" then   -- сменить кузов на стапеле (arg — кузов); первый раз — купить
+  elseif action == "body" then   -- swap the body on the stand (arg is the body); buy it the first time
     local b = arg and V.BODY[arg]
     if not (b and e.stand and b.model == MD(e).k) then return false, 0, "Only on the stand" end
     local cost = V.owned[b.k] and 0 or b.price
@@ -960,7 +960,7 @@ function V.act(id, action, wallet, arg)
     if not complete(e) then return false, 0, "Not all parts installed" end
     if e.level ~= "Home" then return false, 0, "Bring it home first" end
     e.state = "exhibit"; changed(e); return true, 0, "Restored and on display"
-  elseif action == "remove" then   -- снять деталь (arg — вид); ставится обратно поднесением (zis5_fit)
+  elseif action == "remove" then   -- take a part off (arg is the type); it goes back on by bringing it over (zis5_fit)
     local k = arg; local info = k and V.PARTS[k]
     if not info then return false, 0, "?" end
     if e.state ~= "wreck" then return false, 0, "Put it on the stand first" end
@@ -974,7 +974,7 @@ function V.act(id, action, wallet, arg)
     if valid(a) then
       pcall(function()
         local l = a[comp]:K2_GetComponentLocation(); local r = a:GetActorRightVector()
-        local side = ((l.X - e.x) * r.X + (l.Y - e.y) * r.Y) >= 0 and 1 or -1   -- в ту сторону, где деталь
+        local side = ((l.X - e.x) * r.X + (l.Y - e.y) * r.Y) >= 0 and 1 or -1   -- toward the side the part is on
         x, y, z = l.X + r.X * 90 * side, l.Y + r.Y * 90 * side, l.Z + 20
       end)
     end
@@ -994,8 +994,8 @@ function V.moveHome(e)
   e.needZ = true; e.z = 100
   changed(e)
 end
--- место во дворе занято другим остовом (или стапелем): ближайшее свободное ровное рядом. Ищет хост уже дома
--- (земля Home должна быть загружена). Машины стоят вдоль Y (yaw −90): бок о бок — 3.8 м по X, друг за другом — 7.6 м по Y.
+-- the yard spot is taken by another wreck (or the stand): find the nearest free flat one. The host searches once home
+-- (the Home ground must be loaded). Cars line up along Y (yaw -90): side by side is 3.8 m on X, nose to tail is 7.6 m on Y.
 local function homeBusy(e, x, y)
   for _, o in pairs(V.list) do
     if o ~= e and o.level == "Home" and math.abs(o.x - x) < 380 and math.abs(o.y - y) < 760 then return true end
@@ -1023,14 +1023,14 @@ function V.freeHomeSpot(e)
 end
 V.homeBusy = homeBusy
 
--- поставить на стоянку дома другую машину игрока (после смены CurrentCar)
+-- put another player car into the home lot (after CurrentCar changes)
 local function respawnCar()
   if level() ~= "Home" then return end
   local car = carOf()
   if alive(car) then pcall(function() car:K2_DestroyActor() end) end
   local sp = FindFirstOf("PlayerCarSpawn_C"); if valid(sp) then pcall(function() sp:Refresh() end) end
 end
--- своя собранная машина (ЗИС-5 любого кузова) -> на стапель
+-- your own assembled car (a ZIS-5 with any body) -> onto the stand
 function V.toStand()
   local g = gi(); if not g then return false, 0, "?" end
   local b = V.BODY_BY_ID[g.CurrentCar]
@@ -1039,13 +1039,13 @@ function V.toStand()
   if level() ~= "Home" then return false, 0, "Only at home" end
   for _, o in pairs(V.list) do if o.stand then return false, 0, "The stand is busy" end end
   local other
-  -- ездить пока на другой машине: не этой модели
+  -- drive another car for now: not this model
   pcall(function()
     local owned = g.OwnedCars
     for i = 1, #owned do local ob = V.BODY_BY_ID[owned[i]]; if not (ob and ob.model == m.k) and not other then other = owned[i] end end
   end)
   if not other then return false, 0, "You need another car to drive while the " .. m.name .. " is on the stand" end
-  -- детали и их состояние — как при сборке (V.carCond); если неизвестно — всё ржавое
+  -- parts and their condition as assembled (V.carCond); if unknown, everything is rusty
   local have, cond = {}, {}
   local k0 = 1
   for v in (V.getCarCond(m.k) or ""):gmatch("[^,]+") do
@@ -1057,9 +1057,9 @@ function V.toStand()
   local e = newWreck("Home", V.standSpot, have, 0)
   e.model = m.k
   e.cond, e.stand, e.body, e.needLoot, e.lootLevel = cond, true, b.k, nil, "Home"
-  local gz = groundZ(e.x, e.y, 100); if gz then e.z, e.needZ = gz, nil end   -- сразу на землю, не ждать смены карты
+  local gz = groundZ(e.x, e.y, 100); if gz then e.z, e.needZ = gz, nil end   -- straight onto the ground, no waiting for a map change
   V.owned[b.k] = true; V.setCarCond(m.k, nil)
-  pcall(function()   -- машина стоит на стапеле — из машин игрока её убрать, ездить на другой
+  pcall(function()   -- the car is on the stand: drop it from the player's cars and drive another one
     local owned, keep = g.OwnedCars, {}
     for i = 1, #owned do if owned[i] ~= b.id then keep[#keep + 1] = owned[i] end end
     owned:Empty()
@@ -1083,7 +1083,7 @@ function V.makeCar(carId)
   end)
   g.CurrentCar = carId
   pcall(function() g:SaveStats() end)
-  -- поставить новую машину на стоянку сразу
+  -- put the new car into the lot right away
   if level() == "Home" then
     local car = carOf()
     if alive(car) then pcall(function() car:K2_DestroyActor() end) end
@@ -1092,7 +1092,7 @@ function V.makeCar(carId)
   log("vehicles: assembled car -> CurrentCar " .. carId)
 end
 
--- ===== сеть =====
+-- ===== network =====
 N.on("vset", function(m)
   if N.isHost() then return end
   local e = decode(m, 4); V.list[e.id] = e; V.sync()
@@ -1137,7 +1137,7 @@ function V.request(action, id, arg)
   end
 end
 
--- поездка хоста: прицепленные остовы этой карты едут домой (хук OpenLevel — до функции, как у coop_travel)
+-- host travels: towed wrecks on this map ride home (OpenLevel pre-hook, same as coop_travel)
 local function onOpenLevel(dest)
   if not N.isHost() then return end
   local lvl = level()
@@ -1149,7 +1149,7 @@ local function onOpenLevel(dest)
   end
 end
 
--- раскопка: удар лопатой рядом с закопанным остовом поднимает его (ShovelParent_C:Dig — BP, хук после)
+-- digging: a shovel hit next to a buried wreck raises it (ShovelParent_C:Dig, a BP post-hook)
 local function onDig(shovel)
   if not N.isHost() then return end
   local s = shovel:K2_GetActorLocation()
@@ -1161,7 +1161,7 @@ local function onDig(shovel)
   end
 end
 
--- ===== меню (UMG, в стиле банка/паузы игры) =====
+-- ===== menu (UMG, styled like the game's bank and pause screens) =====
 local function ucls(n) return StaticFindObject("/Script/UMG." .. n) end
 local function WBL() return StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary") end
 local C = {btn = {R = 0.015, G = 0.015, B = 0.015, A = 0.86}, btnHover = {R = 0.11, G = 0.11, B = 0.11, A = 0.92},
@@ -1209,13 +1209,13 @@ local function clicked(name, b)
 end
 
 local ACTIONS = {"install", "body", "tow", "evac", "car", "exhibit", "sell"}
--- палитра меню: тёмная панель поверх размытой сцены (как пауза/банк игры), состояние деталей — цветом квадрата
+-- menu palette: dark panel over a blurred scene (like the game's pause and bank), part condition shown as a colored square
 local M = {panel = {R = 0.01, G = 0.01, B = 0.01, A = 0.62}, rule = {R = 1, G = 1, B = 1, A = 0.12},
   ok = {R = 0.47, G = 0.78, B = 0.40, A = 1}, rust = {R = 0.86, G = 0.52, B = 0.22, A = 1}, none = {R = 1, G = 1, B = 1, A = 0.16},
   textMissing = {R = 1, G = 1, B = 1, A = 0.62}, textBlocked = {R = 1, G = 1, B = 1, A = 0.40}, warm = {R = 1, G = 0.93, B = 0.82, A = 1},
   sell = {R = 1, G = 1, B = 1, A = 0.55}, btnPrimary = {R = 0.20, G = 0.24, B = 0.15, A = 0.95}, btnPrimaryHover = {R = 0.30, G = 0.36, B = 0.22, A = 0.98}}
 local function left(tb) pcall(function() tb:SetJustification(0) end); return tb end
-local function block(tree, w, h, color)   -- цветной прямоугольник: квадрат состояния, полоса, линия
+local function block(tree, w, h, color)   -- a colored rectangle: condition square, bar, divider
   local sz = StaticConstructObject(ucls("SizeBox"), tree)
   pcall(function() sz:SetWidthOverride(w); sz:SetHeightOverride(h) end)
   local b = StaticConstructObject(ucls("Border"), tree); b:SetBrushColor(color)
@@ -1255,7 +1255,7 @@ function V.buildUI()
   local bs = root:AddChildToOverlay(blur); pcall(function() bs:SetHorizontalAlignment(0); bs:SetVerticalAlignment(0) end)
   local shade = StaticConstructObject(ucls("Border"), tree); shade:SetBrushColor(C.shade)
   local ss = root:AddChildToOverlay(shade); pcall(function() ss:SetHorizontalAlignment(0); ss:SetVerticalAlignment(0) end)
-  -- панель по центру; внутри всё по левому краю (читается сверху вниз: что это -> что делать -> детали -> действия)
+  -- panel in the center; everything inside is left-aligned (reads top to bottom: what it is -> what to do -> parts -> actions)
   local panel = StaticConstructObject(ucls("Border"), tree); panel:SetBrushColor(M.panel)
   pcall(function() panel:SetPadding({Left = 40, Top = 30, Right = 40, Bottom = 26}) end)
   local ps = root:AddChildToOverlay(panel); pcall(function() ps:SetHorizontalAlignment(2); ps:SetVerticalAlignment(2) end)
@@ -1263,7 +1263,7 @@ function V.buildUI()
   local W = 860
   local width = StaticConstructObject(ucls("SizeBox"), tree); pcall(function() width:SetWidthOverride(W) end)
   vaddL(vb, width, 0)
-  -- шапка: название, где стоит; справа состояние и полоса
+  -- header: name and where it stands; condition and bar on the right
   local head = StaticConstructObject(ucls("HorizontalBox"), tree); width:AddChild(head)
   local hl = StaticConstructObject(ucls("VerticalBox"), tree); hadd(head, hl, 1, 0, 0)
   local title = left(text(tree, "ZIS-5", "title", 54, C.text)); vaddL(hl, title, 0)
@@ -1276,13 +1276,13 @@ function V.buildUI()
   local fillB = StaticConstructObject(ucls("Border"), tree); fillB:SetBrushColor(M.ok)
   local restB = StaticConstructObject(ucls("Border"), tree); restB:SetBrushColor(M.none)
   local fillS = hadd(bar, fillB, 0.5); local restS = hadd(bar, restB, 0.5)
-  -- следующий шаг
+  -- next step
   local nextT = left(text(tree, "", "body", 23, M.warm)); vaddL(vb, nextT, 20)
   pcall(function() nextT:SetAutoWrapText(true); nextT:SetWrapTextAt(W) end)
   local msgT = left(text(tree, "", "body", 19, C.bad)); vaddL(vb, msgT, 6)
   pcall(function() msgT:SetAutoWrapText(true); msgT:SetWrapTextAt(W) end)
   vaddL(vb, (block(tree, W, 1, M.rule)), 18)
-  -- детали: две колонки, строка = квадрат состояния, название, уточнение справа
+  -- parts: two columns, a row = condition square, name, detail on the right
   local cols = StaticConstructObject(ucls("HorizontalBox"), tree); vaddL(vb, cols, 16)
   local colBox, hdr, rows = {}, {}, {}
   for i, side in ipairs({"body", "engine"}) do
@@ -1290,7 +1290,7 @@ function V.buildUI()
     hadd(cols, sz, nil, i == 2 and 48 or 0, 0)
     local c = StaticConstructObject(ucls("VerticalBox"), tree); sz:AddChild(c); colBox[side] = c
     local hb = StaticConstructObject(ucls("HorizontalBox"), tree)
-    local hs = c:AddChildToVerticalBox(hb); pcall(function() hs:SetHorizontalAlignment(0) end)   -- 0 = Fill: на всю ширину колонки
+    local hs = c:AddChildToVerticalBox(hb); pcall(function() hs:SetHorizontalAlignment(0) end)   -- 0 = Fill: full column width
     local name = left(text(tree, side == "body" and "Body" or "Engine", "body", 17, C.dim)); hadd(hb, name, 1)
     local cnt = left(text(tree, "", "body", 17, C.dim)); hadd(hb, cnt, nil)
     hdr[side] = cnt
@@ -1304,7 +1304,7 @@ function V.buildUI()
     local qt = left(text(tree, "", "body", 17, C.dim)); hadd(hb, qt, nil, 8)
     rows[k] = {chip = chip, label = lt, q = qt, line = hb}
   end
-  -- действия: главное — крупно, остальные — строкой; «Sell» отдельно, приглушённо
+  -- actions: the main one big, the rest in a row; "Sell" on its own and muted
   local prim, primT = button(tree, "", 26, 380); styleButton(prim, M.btnPrimary, M.btnPrimaryHover)
   vaddL(vb, prim, 22)
   local row = StaticConstructObject(ucls("HorizontalBox"), tree); vaddL(vb, row, 10)
@@ -1315,7 +1315,7 @@ function V.buildUI()
     hadd(row, b, nil, (a == ACTIONS[1]) and 0 or 10)
     btns[a] = {b = b, t = tb}
   end
-  -- подвал: клавиши и «Назад»
+  -- footer: keys and "Back"
   local foot = StaticConstructObject(ucls("HorizontalBox"), tree); vaddL(vb, foot, 22)
   local keys = left(text(tree, "R  install the part in your hands       Hold R  remove a part       Esc  close", "body", 16, C.dim))
   hadd(foot, keys, 1, 0, 2)
@@ -1340,12 +1340,12 @@ local function shown(e, a)
   if a == "install" then return e.state == "wreck" and not complete(e) end
   if a == "tow" then return e.state == "wreck" and e.level ~= "Home" and not e.towed end
   if a == "evac" then return e.state == "wreck" and e.level ~= "Home" end
-  if a == "exhibit" then return e.state == "wreck" and complete(e) and not e.stand end   -- стапель — мастерская
+  if a == "exhibit" then return e.state == "wreck" and complete(e) and not e.stand end   -- the stand is a workshop
   if a == "car" then return ((e.state == "wreck" and complete(e)) or e.state == "exhibit") and e.level == "Home" end
   if a == "body" then return e.stand == true end
   if a == "sell" then return not e.stand end
 end
--- какие запчасти рядом можно поставить прямо сейчас (те же правила, что у Install)
+-- which nearby parts can be installed right now (same rules as Install)
 local function nearbyInstallable(e)
   local a = V.actors[e.id]; if not valid(a) then return {} end
   local ok, list = pcall(partsNear, e, a); if not ok then return {} end
@@ -1359,7 +1359,7 @@ local function nearbyInstallable(e)
   end
   return out
 end
--- главное действие и фраза «что дальше»
+-- the main action and the "what's next" line
 local function plan(e)
   local missing, firstK = 0, nil
   for _, k in ipairs(MD(e).order) do
@@ -1397,9 +1397,9 @@ function V.refresh()
     u.nextT:SetText(FText(line or ""))
     u.msgT:SetText(FText(V.msg or ""))
     u.msgT:SetVisibility((V.msg and V.msg ~= "") and 4 or 1)
-    -- детали
+    -- parts
     local cnt = {body = {0, 0}, engine = {0, 0}}
-    for _, k in ipairs(V.ALL) do u.rows[k].line:SetVisibility(1) end   -- строки других моделей скрыты
+    for _, k in ipairs(V.ALL) do u.rows[k].line:SetVisibility(1) end   -- rows for other models are hidden
     for _, k in ipairs(MD(e).order) do
       local r, info = u.rows[k], V.PARTS[k]
       local have, n = e.have[k] or 0, info.n
@@ -1424,7 +1424,7 @@ function V.refresh()
       r.line:SetVisibility(e.state == "exhibit" and 1 or 4)
     end
     for side, v in pairs(cnt) do u.hdr[side]:SetText(FText(v[1] .. " / " .. v[2])) end
-    -- действия
+    -- actions
     local function labelOf(a, short)
       if a == "evac" then return (short and SHORT.evac or LABEL.evac) .. "  " .. eur(V.evacPrice) end
       if a == "sell" then return "Sell  " .. eur(sellValue(e)) end
@@ -1459,13 +1459,13 @@ function V.setOpen(open, id)
   end)
 end
 
--- E на остове (StaticInteractable_C:Interacted — BP, хук после)
+-- E on a wreck (StaticInteractable_C:Interacted, a BP post-hook)
 local function onInteracted(ctx)
   local a = ctx:get()
   if not (valid(a) and V.WRECK_CLASS[a:GetClass():GetFName():ToString()]) then return end
   for id, act in pairs(V.actors) do
     if valid(act) and act:GetFullName() == a:GetFullName() then
-      -- игра сама зовёт Interacted при появлении объекта (восстановление состояния) — это не нажатие E
+      -- the game calls Interacted itself when the object spawns (state restore), that's not an E press
       if os.clock() - ((V.spawnedAt or {})[id] or 0) < 2 then return end
       local p = pc(); local l, m = act:K2_GetActorLocation(), p.Pawn:K2_GetActorLocation()
       if (l.X - m.X) ^ 2 + (l.Y - m.Y) ^ 2 > V.reach ^ 2 then return end
@@ -1476,10 +1476,10 @@ local function onInteracted(ctx)
   end
 end
 
--- ===== цикл =====
+-- ===== loop =====
 function V.step()
   local p = pc(); if not (p and p.Pawn and p.Pawn:IsValid()) then return end
-  -- хуки (классы игры грузятся не сразу)
+  -- hooks (game classes don't load right away)
   if not V.hooked then
     local ok1 = pcall(RegisterHook, "/Game/StaticInteractable.StaticInteractable_C:Interacted", function(ctx) pcall(onInteracted, ctx) end)
     local ok2 = pcall(RegisterHook, "/Script/Engine.GameplayStatics:OpenLevel", function(ctx, world, name)
@@ -1508,12 +1508,12 @@ function V.step()
     V.enteredAt = os.clock()
   end
   if not V.ready then
-    if os.clock() - (V.enteredAt or 0) < 3 then return end   -- дать карте и сейву догрузиться
+    if os.clock() - (V.enteredAt or 0) < 3 then return end   -- let the map and the save finish loading
     if not ZAssets.ready then return end
     V.ready = true
     if N.isHost() then
       if not V.load() then V.generateInitial() end
-      -- высоты мест находок (по земле), закопанные запчасти — при первом заходе на карту
+      -- heights of the find spots (from the ground), buried parts on the first visit to the map
       local lvl = level()
       for _, e in pairs(V.list) do
         if e.level == lvl and e.needSpot then
@@ -1526,7 +1526,7 @@ function V.step()
         end
       end
       V.placeElsewhere(lvl)
-      -- привезённый домой остов на занятом месте — на свободное рядом
+      -- a wreck brought home onto a taken spot moves to a free one nearby
       for _, e in pairs(V.list) do
         if lvl == "Home" and e.level == lvl and e.needZ and not e.stand and homeBusy(e, e.x, e.y) then
           local x, y = V.freeHomeSpot(e)
@@ -1537,7 +1537,7 @@ function V.step()
       for _, e in pairs(V.list) do
         if e.level == lvl and e.needZ then local z = groundZ(e.x, e.y, e.z); if z then e.z = z; e.needZ = nil; V.save() end end
       end
-      for _, e in pairs(V.list) do   -- поле находки может быть и без остова (его увезли домой)
+      for _, e in pairs(V.list) do   -- a find field can exist without its wreck (it was towed home)
         if e.state == "wreck" and e.needLoot and not e.needSpot and lootOrigin(e) == lvl and not (e.level == lvl and e.needZ) then spawnLoot(e); V.save() end
       end
     else

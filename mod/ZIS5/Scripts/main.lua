@@ -1,9 +1,9 @@
--- «ЗИС-5» — отдельный мод для Osta: шесть модификаций ЗИС-5 (машина игрока), остовы на картах с запчастями
--- (кузов и двигатель по деталям), держатель лопаты. Ассеты — pak LogicMods/ZIS5Assets.
--- Работает сам по себе. С модом «LARP-Together» (кооператив) совместим: у каждого мода UE4SS своё Lua-состояние,
--- поэтому сеть идёт через его мост на общих переменных (zis5_net.lua). Мод нужен у всех игроков сессии.
+-- Vehicle Larpstoration, a standalone Osta mod: six ZIS-5 variants you can own and drive, wrecks on the maps with spare parts
+-- (body and engine come apart piece by piece), and a shovel rack. Assets live in the LogicMods/ZIS5Assets pak.
+-- Runs fine on its own. Plays nice with LARP-Together (co-op): every UE4SS mod has its own Lua state,
+-- so networking goes through its bridge of shared variables (zis5_net.lua). Everyone in the session needs this mod.
 local MODDIR = debug.getinfo(1, "S").source:match("^@(.*)Scripts") or ""
-local DEV = os.getenv("COOP_TAG")          -- тестовые запуски (session.sh / launch.sh); у игроков nil
+local DEV = os.getenv("COOP_TAG")          -- test runs (session.sh / launch.sh); nil for players
 local logFile
 local function log(msg)
   local line = os.date("%H:%M:%S ") .. msg
@@ -15,7 +15,7 @@ local function log(msg)
 end
 local function KSL() return StaticFindObject("/Script/Engine.Default__KismetSystemLibrary") end
 local function GS() return StaticFindObject("/Script/Engine.Default__GameplayStatics") end
--- локальный контроллер с пешкой (после смены карты в памяти остаются старые)
+-- the local controller that has a pawn (stale ones linger in memory after a map change)
 local function pc()
   local best
   for _, p in ipairs(FindAllOf("PlayerController") or {}) do
@@ -27,7 +27,7 @@ local function pc()
   end
   return best
 end
--- живой актёр: валиден, не уничтожается и не «припаркован» игрой в (0,0,0)
+-- a living actor: valid, not being destroyed, and not "parked" by the game at (0,0,0)
 local function alive(a)
   if not (a and a:IsValid()) then return false end
   local ok, dying = pcall(function() return a:IsActorBeingDestroyed() end)
@@ -45,8 +45,8 @@ for _, f in ipairs({"zis5_net.lua", "zis5_assets.lua", "zis5_wrecks.lua", "zis5_
   if not ok then log("load " .. f .. " failed: " .. tostring(err)) end
 end
 
--- тестовый канал команд (только при COOP_TAG): ZIS5/cmd.txt, строки "<TAG>:lua <код>", "<TAG>:luafile <файл>",
--- "<TAG>:exec <консольная команда>"; без тега — для всех копий
+-- test command channel (COOP_TAG only): ZIS5/cmd.txt, lines "<TAG>:lua <code>", "<TAG>:luafile <file>",
+-- "<TAG>:exec <console command>"; no tag means every copy runs it
 if DEV then
   local seen = 0
   local function handle(cmd)

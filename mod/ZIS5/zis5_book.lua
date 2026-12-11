@@ -1,9 +1,9 @@
--- Книга-справочник «Грузовики СССР» (ZIS5Book_C, наследник книги игры BookParent_C).
---   Пока вид запчасти не опознан — в мире она «Truck part, unknown» и продаётся за четверть цены.
---   С книгой в руках названия видны (справочник открыт). «Использовать» книгу, глядя на запчасть, — игра сама
---   показывает окно опознания (CheckableItems книги = все запчасти), мод запоминает вид навсегда (V.known, строка k|).
---   Кооп: гость шлёт vident|вид хосту, хост рассылает vknown|список.
---   Книга продаётся в магазинах Эстонии (StoresNew), если её там нет на прилавке.
+-- "Soviet Trucks" field guide (ZIS5Book_C, a child of the game's book BookParent_C).
+--   Until a part type is identified it shows up as "Truck part, unknown" and sells for a quarter of the price.
+--   Hold the book and the names show up (the guide is open). "Use" the book while looking at a part and the game
+--   shows its own identify window (the book's CheckableItems = every part); the mod remembers the type forever (V.known, line k|).
+--   Co-op: a guest sends vident|type to the host, the host broadcasts vknown|list.
+--   The book is sold in Estonian shops (StoresNew) when there isn't one on the counter already.
 local V, N = _G.ZWrecks, _G.ZNet
 local B = _G.ZBook or {}
 _G.ZBook = B
@@ -23,7 +23,7 @@ local function holdingBook(pawn)
   end)
   return ok and r
 end
-B.defaults = B.defaults or {}   -- класс -> {name, price} из CDO
+B.defaults = B.defaults or {}   -- class -> {name, price} from the CDO
 local function defaultsOf(a, k)
   local d = B.defaults[k]
   if d then return d end
@@ -31,7 +31,7 @@ local function defaultsOf(a, k)
   if d then B.defaults[k] = d end
   return d
 end
--- имена и цены запчастей в мире: не опознан и книга не в руках — «неизвестная», четверть цены
+-- part names and prices in the world: not identified and no book in hand means "unknown" at a quarter price
 B.state = B.state or {}
 function B.namePass()
   local p = pc(); local pawn = p and p.Pawn
@@ -62,7 +62,7 @@ function B.namePass()
   end
 end
 
--- опознание: книгу использовали (BookParent_C:UseEvent — BP, хук после; окно игры уже показано)
+-- identifying: the book was used (BookParent_C:UseEvent, a BP post-hook; the game window is already up)
 function B.identify(k, from)
   if not (k and V.PARTS[k]) or V.known[k] then return end
   if N.isHost() then
@@ -100,7 +100,7 @@ N.on("vknown", function(m)
   V.known = {}; for k in (m[4] or ""):gmatch("[^,]+") do V.known[k] = true end
   B.state = {}
 end)
--- у ZNet один обработчик на команду: vget остовов (zis5_wrecks) вызываем, затем шлём опознанное
+-- ZNet has one handler per command: run the wrecks vget (zis5_wrecks) first, then send what's identified
 local prevVget = N.handlers.vget
 if prevVget and not B.vgetWrapped or B.vgetWrapped ~= prevVget then
   local base = prevVget
@@ -111,7 +111,7 @@ if prevVget and not B.vgetWrapped or B.vgetWrapped ~= prevVget then
   N.on("vget", wrapped); B.vgetWrapped = wrapped
 end
 
--- магазины Эстонии (StoresNew): книга на прилавке, если её на карте нет
+-- Estonian shops (StoresNew): put the book on the counter if there's none on the map
 B.shopLevel = "StoresNew"
 function B.stockMarket()
   if not N.isHost() then return end

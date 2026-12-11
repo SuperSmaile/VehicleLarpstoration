@@ -1,10 +1,10 @@
--- Сеть мода ЗИС-5. Без кооператива ничего не шлёт: хост — сам игрок, всё выполняется на месте.
--- С модом LARP-Together сообщения идут через его мост (coop_bridge.lua) — общие переменные UE4SS:
---   bridge_ver        есть мост (кооп-мод установлен)
---   bridge_channels   список каналов модов через запятую; этот мод добавляет "zis5"
---   zis5_tx           исходящие: строки "<кому>\t<сообщение>\n", кому = host | all | <id игрока>; читает мост
---   zis5_rx           входящие: строки "<от кого>\t<сообщение>\n"; пишет мост, читает этот мод
--- Сообщения — как в coop_net: "cmd|арг|арг", обработчик получает части {"zis5","v1",cmd,арг...} и id отправителя.
+-- ZIS-5 mod networking. Without co-op it sends nothing: the player is the host and everything runs locally.
+-- With LARP-Together, messages go through its bridge (coop_bridge.lua), which is a set of UE4SS shared variables:
+--   bridge_ver        the bridge exists (co-op mod is installed)
+--   bridge_channels   comma-separated list of mod channels; this mod adds "zis5"
+--   zis5_tx           outgoing: lines "<to>\t<message>\n", to = host | all | <player id>; the bridge reads it
+--   zis5_rx           incoming: lines "<from>\t<message>\n"; the bridge writes it, this mod reads it
+-- Messages look like coop_net ones: "cmd|arg|arg", the handler gets the parts {"zis5","v1",cmd,arg...} and the sender id.
 local N = _G.ZNet or {handlers = {}}
 _G.ZNet = N
 local CH = "zis5"
@@ -17,7 +17,7 @@ end
 local function setsv(name, v) pcall(function() ModRef:SetSharedVariable(name, v) end) end
 
 function N.bridge() return sv("bridge_ver") ~= nil end
--- хост = сервер (в одиночной игре тоже сервер)
+-- host = server (in single player you're the server too)
 function N.isHost()
   local p = pc(); if not p then return true end
   local ok, r = pcall(function() return KSL():IsServer(p) end)
@@ -45,11 +45,11 @@ local function push(to, msg)
 end
 
 function N.on(cmd, fn) N.handlers[cmd] = fn end
--- игрок -> хост (хост выполняет сам)
+-- player -> host (the host just runs it)
 function N.send(msg) if N.isHost() then dispatch(msg, "host") else push("host", msg) end end
--- хост -> конкретный игрок (id из обработчика)
+-- host -> one player (id from the handler)
 function N.sendTo(to, msg) if to == nil or to == "host" then dispatch(msg, "host") else push(to, msg) end end
--- хост -> все гости (себе не шлёт)
+-- host -> every guest (not to itself)
 function N.broadcast(msg) if N.isHost() then push("all", msg) end end
 
 local function register()
